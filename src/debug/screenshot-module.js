@@ -3,6 +3,7 @@ const chalk = require('chalk');
 const path = require('path');
 const fs = require('fs');
 const { program } = require('commander');
+const util = require('../common-utils/util');
 
 // Define chalk color
 const errorColor = chalk.bold.red;
@@ -25,7 +26,7 @@ class ScreenshotModule {
         this.pageWrapper = pageWrapper;
 
         // Create a folder for all screenshots of the current crawl
-        this.screenshotDir = path.resolve(__dirname, '../../output/screenshots/', new Date().toISOString());
+        this.screenshotDir = path.join(util.getOutputDir(), 'screenshots', new Date().toISOString());
         fs.mkdirSync(this.screenshotDir, { recursive: true });
     }
 

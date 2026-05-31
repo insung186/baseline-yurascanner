@@ -1,6 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const {program} = require('commander');
+const util = require('../common-utils/util');
 
 class StatisticsModule {
     constructor(page) {
@@ -21,7 +22,7 @@ class StatisticsModule {
         this.currentTask = undefined;
         this.currentTaskStartTime = undefined;
 
-        let outputDir = path.resolve(__dirname, '../../output');
+        let outputDir = util.getOutputDir();
         this.taskGenLogFilepath = path.join(outputDir, 'task_generation_log.csv');
         this.taskExecLogFilepath = path.join(outputDir, 'task_execution_log.csv');
         this.setupTaskLogFiles();

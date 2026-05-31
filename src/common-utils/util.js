@@ -85,9 +85,24 @@ async function sleep(milliseconds) {
     return new Promise(r => setTimeout(r, milliseconds));
 }
 
+function getOutputDir() {
+    let configuredOutputDir = program.opts().outputDir || process.env.YURA_OUTPUT_DIR;
+    let outputDir = configuredOutputDir
+        ? path.resolve(process.cwd(), configuredOutputDir)
+        : path.resolve(__dirname, '../../output');
+    fs.mkdirSync(outputDir, { recursive: true });
+    return outputDir;
+}
+
+function getOutputPath(...parts) {
+    let outputPath = path.join(getOutputDir(), ...parts);
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    return outputPath;
+}
+
 function getOutputFilepath(identifier) {
     let filename = `[${identifier}] ` + new Date().toISOString();
-    return path.resolve(__dirname, '../../output/', filename);
+    return getOutputPath(filename);
 }
 
 function writeUrlsToOutputFile(filepath, urls, elapsedTime, totalRequestCount, requestCountWithoutLogin) {
@@ -132,5 +147,6 @@ function addBrowserConsoleListener(page) {
 
 module.exports = {
     checkUrlHostname, elementToText, collectEvents, waitForKeypress, waitForKeypressDebug, sleep,
-    getOutputFilepath, writeUrlsToOutputFile, writeFormsToOutputFile, addBrowserConsoleListener
+    getOutputDir, getOutputPath, getOutputFilepath,
+    writeUrlsToOutputFile, writeFormsToOutputFile, addBrowserConsoleListener
 };

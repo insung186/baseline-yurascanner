@@ -359,7 +359,7 @@ class MainModule {
         totalRequestCount,
         requestCountWithoutLogin,
     ) {
-        let urls = await this.pageWrapper.retryOnDestroyedContext(() => this.pageWrapper.collectDiscoveredUrls());
+        let urls = await this.pageWrapper.retryOnDestroyedContext(() => this.pageWrapper.collectDiscoveredUrls()) || [];
 
         // Identify all new URLs
         let newUrls = [];
@@ -385,7 +385,7 @@ class MainModule {
         totalRequestCount,
         requestCountWithoutLogin,
     ) {
-        let formObjects = await this.pageWrapper.retryOnDestroyedContext(() => this.pageWrapper.collectDiscoveredForms());
+        let formObjects = await this.pageWrapper.retryOnDestroyedContext(() => this.pageWrapper.collectDiscoveredForms()) || [];
 
         // Identify all new forms
         let newForms = [];

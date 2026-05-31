@@ -1,3 +1,20 @@
+require('dotenv').config();
+
+function getPositiveIntegerEnv(name, fallback) {
+    const rawValue = process.env[name];
+    if (rawValue === undefined || rawValue === '') {
+        return fallback;
+    }
+
+    const parsedValue = Number(rawValue);
+    if (!Number.isInteger(parsedValue) || parsedValue <= 0) {
+        console.warn(`[WARN] Ignoring invalid ${name}=${rawValue}; using ${fallback}.`);
+        return fallback;
+    }
+
+    return parsedValue;
+}
+
 /**
  * The admin username of the crawled web application.
  * @const
@@ -46,7 +63,7 @@ const includedCompletedStepsCount = 6;
  * The maximum number of retries that are made if an LLM API call failed (e.g., due to rate limiting).
  * @type {number}
  */
-const maxApiRetries = 6;
+const maxApiRetries = 100;
 
 
 /**
@@ -60,7 +77,7 @@ const initialRetryDelay = 3000;
  * The maximum time in ms that a GPT API request can take until it times out
  * @type {number}
  */
-const apiTimeout = 90000;
+const apiTimeout = getPositiveIntegerEnv('YURA_API_TIMEOUT_MS', 90000);
 
 
 /**

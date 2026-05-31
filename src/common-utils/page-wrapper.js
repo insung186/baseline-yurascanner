@@ -62,13 +62,15 @@ class PageWrapper {
 
     async goto(url) {
         try {
-            await this.page.goto(url);
+            await this.page.goto(url, {waitUntil: 'domcontentloaded', timeout: 120000});
             return;
         } catch (error) {
             console.log(errorColor('[!] Got error when going to', url, error));
             await this.page.close();
             this.browser.off('targetcreated');
             this.page = await this.browser.newPage();
+            await this.addBlackWidowScripts();
+            this.addAlertListener();
             // Immediately close newly created tabs
             this.browser.on('targetcreated', async (target) => {
                 const page = await target.page();
@@ -77,7 +79,7 @@ class PageWrapper {
             await this.restrictNavigationToSameHost();
             console.log(errorColor('[!] Recreated page'));
         }
-        await this.page.goto(url);
+        await this.page.goto(url, {waitUntil: 'domcontentloaded', timeout: 120000});
     }
 
     getUrl() {

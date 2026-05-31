@@ -22,7 +22,7 @@ class LLMBridge {
         this.chatHistory = [];
 
         // Create chat-histories directory
-        let chatHistoryDir = path.resolve(__dirname, '../../output/chat-histories');
+        let chatHistoryDir = path.join(util.getOutputDir(), 'chat-histories');
         fs.mkdirSync(chatHistoryDir, { recursive: true });
         this.chatHistoryFilepath = path.join(chatHistoryDir, `[${id}] ${new Date().toISOString()}.md`);
 
@@ -37,8 +37,11 @@ class LLMBridge {
         if (!program.opts().manual) {
             // Setup LLM API
             this.openai = new OpenAI({
-                apiKey: this.model.includes('gpt') ? process.env.OPENAI_API_KEY : 'na',
-                baseURL: program.opts().modelEndpoint
+                apiKey: process.env.OPENAI_API_KEY || process.env.YURA_API_KEY || process.env.MINIMAX_API_KEY || 'na',
+                baseURL: program.opts().modelEndpoint,
+                defaultHeaders: {
+                    'User-Agent': process.env.YURA_API_USER_AGENT || 'YuraScanner'
+                }
             });
         }
     }
@@ -111,15 +114,20 @@ class LLMBridge {
 
     async _performApiCall(messages) {
         let completion;
+        let requestBody = {
+            model: this.model,
+            messages: messages
+        };
+
+        if (this.#shouldSplitReasoning()) {
+            requestBody.reasoning_split = true;
+        }
 
         // In case of failure, the request is repeated up to maxApiRetries times
         for (let attempt = 0; attempt < config.maxApiRetries + 1; attempt++) {
             try {
                 completion = await Promise.race([
-                    this.openai.chat.completions.create({
-                        model: this.model,
-                        messages: messages
-                    }),
+                    this.openai.chat.completions.create(requestBody),
                     new Promise((resolve, reject) => {
                         setTimeout(() => {
                             reject(new Error('API call timed out.'));
@@ -161,6 +169,18 @@ class LLMBridge {
 
         console.log(replyColor(reply) + '\n');
         return reply
+    }
+
+
+    #shouldSplitReasoning() {
+        let configured = (process.env.YURA_REASONING_SPLIT || process.env.MINIMAX_REASONING_SPLIT || '').toLowerCase();
+        if (configured === '0' || configured === 'false' || configured === 'off') {
+            return false;
+        }
+        if (configured === '1' || configured === 'true' || configured === 'on') {
+            return true;
+        }
+        return this.model.toLowerCase().includes('minimax');
     }
 
 

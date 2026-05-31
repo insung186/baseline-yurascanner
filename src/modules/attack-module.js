@@ -21,7 +21,7 @@ class AttackModule {
         this.outputFilepath = util.getOutputFilepath('successful xss');
 
         // Create a folder for dynamically generated payload files
-        this.payloadFolder = path.join(__dirname, '../../payload-files/');
+        this.payloadFolder = path.join(util.getOutputDir(), 'payload-files');
         this.resetPayloadFolder();
     }
 

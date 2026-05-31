@@ -38,10 +38,12 @@ class TasksModule {
         let tasks = fs.readFileSync(filepath).toString().split("\n");
 
         for (let task of tasks) {
-            this.taskQueue.push([this.startUrl, task]);
+            if (task.trim() !== '') {
+                this.taskQueue.push([[], task]);
+            }
         }
 
-        fs.writeFileSync(path.join(__dirname, '../../output/autotasklist.txt'), JSON.stringify(this.taskQueue));
+        fs.writeFileSync(util.getOutputPath('autotasklist.txt'), JSON.stringify(this.taskQueue));
         console.log(infoColor(`[INFO] ${this.taskQueue.length} tasks generated.`))
         console.log(infoColor(
             `[INFO] Autotask generation finished! (Total elapsed time: ${this.statisticsModule.getElapsedTime()})`
