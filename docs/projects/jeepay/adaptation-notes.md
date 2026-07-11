@@ -35,7 +35,9 @@ No full experiment, XSS attack phase, coverage analysis, or performance comparis
 ## Remaining Risks
 
 - Formal manager and merchant runs should use separate fresh Jeepay deployments or strict session isolation.
-- Merchant's first instrumented bundle can be slower than manager's; keep prewarm enabled for cold runs.
+- Merchant's first instrumented bundle can be slower than manager's. Treat that
+  as a target setup/cache diagnostic; optional wrapper prewarm remains disabled
+  by default.
 - Formal task generation quality was not evaluated in this smoke adaptation.
 
 ## Merge Handoff - 2026-05-31

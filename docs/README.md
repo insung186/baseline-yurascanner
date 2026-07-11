@@ -16,5 +16,6 @@ Current files:
 - `projects/mall/adaptation-notes.md`: mall app wrapper and login compatibility notes
 - `projects/mogu/runbook.md`: how to run YuraScanner on mogu
 - `projects/mogu/adaptation-notes.md`: mogu modal-login wrapper and registration notes
+- `projects/zfile/yura-admin-001-run-analysis-2026-06-02.md`: analysis of the incomplete ZFile admin run, coverage, and XSS result count
 - `providers/newapi.md`: NewAPI / GLM / DeepSeek API configuration, API timeout, and connectivity smoke test for the OpenAI SDK bridge
 - `providers/minimax.md`: legacy MiniMax API configuration for reproducing earlier runs

@@ -97,10 +97,14 @@ For crawl-only/debug admin runs:
 YURA_SKIP_ATTACK=1 scripts/run-mall.sh admin "$STATUS"
 ```
 
-The admin wrapper prewarms mall admin JS/CSS assets through `JSProxyInstrumenter` before launching YuraScanner. This avoids a first-run-only login race caused by cold JS instrumentation cache. The prewarm does not execute the SPA or log in. To disable it for debugging:
+Baseline-side admin asset prewarm is disabled by default. The target deployment
+must prepare its instrumentation cache before publishing `status.json`.
+
+For legacy diagnostics only, it can be enabled explicitly; this must not be
+used as a substitute for target setup or a complete manifest:
 
 ```bash
-YURA_PREWARM_ASSETS=0 scripts/run-mall.sh admin "$STATUS"
+YURA_PREWARM_ASSETS=1 scripts/run-mall.sh admin "$STATUS"
 ```
 
 If the host is under heavy CPU load, the browser-side login wait can be increased:

@@ -76,12 +76,14 @@ YURA_REGISTER_USER=0 scripts/run-mogu.sh "$STATUS"
 
 ## Cold Asset Prewarm
 
-The wrapper prewarms mogu JS/CSS assets through `JSProxyInstrumenter` before launching YuraScanner. This fills the instrumentation cache without executing the SPA or logging in.
+Baseline-side asset prewarm is disabled by default. The target deployment's
+manifest and `setup.sh` are responsible for preparing the instrumentation cache.
 
-To disable it for debugging:
+For legacy diagnostics only, prewarm can be enabled explicitly. It must not be
+used to hide a manifest gap or an unprepared setup:
 
 ```bash
-YURA_PREWARM_ASSETS=0 scripts/run-mogu.sh "$STATUS"
+YURA_PREWARM_ASSETS=1 scripts/run-mogu.sh "$STATUS"
 ```
 
 If the host is under heavy CPU load or the JS proxy is cold, the login trigger and post-login settle waits can be increased:

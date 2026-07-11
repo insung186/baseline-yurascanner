@@ -67,7 +67,9 @@ printf 'STOP\n' | \
   scripts/run-litemall.sh admin "$STATUS"
 ```
 
-This verifies status parsing, admin asset prewarm, login, the authenticated dashboard, and early YuraScanner artifacts without invoking the attack phase.
+This verifies status parsing, login, the authenticated dashboard, and early
+YuraScanner artifacts without invoking the attack phase. Baseline-side asset
+prewarm is disabled by default.
 
 ## Run Admin
 

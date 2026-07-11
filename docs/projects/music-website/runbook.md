@@ -90,7 +90,9 @@ YURA_SKIP_ATTACK=1 scripts/run-music-website.sh public "$STATUS"
 - `YURA_START_PATH`: override the role's start path. Use `-` to use the raw status URL without appending a path.
 - `YURA_USERNAME` / `YURA_PASSWORD`: override default credentials.
 - `YURA_SCREENSHOT=0`: skip YuraScanner debug screenshots.
-- `YURA_PREWARM_ASSETS=0`: skip JS/CSS prewarm through `JSProxyInstrumenter`.
+- `YURA_PREWARM_ASSETS=0`: keep baseline-side JS/CSS prewarm disabled (the default).
+- `YURA_PREWARM_ASSETS=1`: enable legacy diagnostic prewarm; do not use it to
+  compensate for target setup or manifest gaps.
 - `YURA_OUTPUT_ROOT` / `YURA_OUTPUT_DIR`: control output isolation.
 - `YURA_SMOKE_TASK=1`: create a tiny task file in the output directory for manual smoke runs.
 

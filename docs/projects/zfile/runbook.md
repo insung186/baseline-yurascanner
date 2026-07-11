@@ -89,14 +89,14 @@ For smoke, set `YURA_PHASE=smoke`.
 
 ## Asset Prewarm
 
-The wrapper prewarms only the JS/CSS assets referenced directly by
-`index.html` by default. This keeps ZFile smoke runs small while avoiding cold
-JS proxy races.
+Baseline-side asset prewarm is disabled by default. Target setup is responsible
+for preparing the proxy cache. A legacy diagnostic mode can explicitly prewarm
+only the JS/CSS assets referenced directly by `index.html`:
 
 Useful knobs:
 
 ```text
-YURA_PREWARM_ASSETS=0
+YURA_PREWARM_ASSETS=1
 YURA_PREWARM_ENTRY_ONLY=0
 YURA_PREWARM_MAX_ASSETS=80
 YURA_PREWARM_CONCURRENCY=4
@@ -104,7 +104,8 @@ YURA_PREWARM_CURL_TIMEOUT=120
 ```
 
 Full static-asset prewarm is usually too expensive for smoke because the ZFile
-release contains hundreds of chunks.
+release contains hundreds of chunks. Diagnostic prewarm must not replace a
+complete target manifest or successful setup preinstrument step.
 
 ## Later Formal Command Candidate
 

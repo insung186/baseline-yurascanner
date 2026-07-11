@@ -33,7 +33,8 @@ This is not mogu-specific route logic. It handles SPAs that use a modal login en
 - registers `userA / user123456` by calling the public raw backend registration endpoint
 - starts YuraScanner with those credentials so the browser still performs the actual login through the UI
 - creates an isolated output directory for every run
-- prewarms built JS/CSS assets through `JSProxyInstrumenter` to avoid cold-cache login and navigation races
+- leaves baseline-side JS/CSS prewarm disabled by default; explicit prewarm is
+  retained only as a legacy diagnostic and must not replace target setup
 
 The wrapper does not modify mogu source code, deployment files, or YuraScanner's LLM strategy. It keeps the existing DeepSeek/NewAPI provider defaults used by the MindSkip and mall runs.
 

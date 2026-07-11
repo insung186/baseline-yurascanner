@@ -25,6 +25,10 @@ class PageWrapper {
     async addBlackWidowScripts() {
         // We only use a subset of the Black Widow scripts
         let scriptNames = ['lib.js', 'md5.js', 'addeventlistener_wrapper.js', 'xss_xhr.js'];
+        if (process.env.YURA_SKIP_BLACKWIDOW_EVENT_WRAPPER === '1') {
+            scriptNames = scriptNames.filter((scriptName) => scriptName !== 'addeventlistener_wrapper.js');
+            console.log(infoColor('[INFO] Skipping BlackWidow addEventListener wrapper'));
+        }
 
         for (let scriptName of scriptNames) {
             let scriptPath = path.resolve(__dirname, '../black-widow-scripts/', scriptName);

@@ -31,10 +31,14 @@ YURA_LOGIN_XHR_TIMEOUT_MS=60000 scripts/run-mall.sh admin "$STATUS"
 
 This is injected only into the YuraScanner browser page during login; it does not modify mall source code, built assets, deployment files, or API behavior.
 
-On a completely fresh mall deployment, the first Chrome visit to admin also forces `JSProxyInstrumenter` to instrument and cache the admin JavaScript chunks. That one-time proxy work can make the first YuraScanner login appear to fail while the second run succeeds against a warm cache. The mall wrapper now prewarms the admin JS/CSS assets through the proxy before starting YuraScanner. This fills only the JS instrumentation cache and source inputs; it does not execute the SPA, log in, mutate mall database state, or add frontend coverage hits. It can be disabled with:
+On a completely fresh mall deployment, the first Chrome visit to admin may
+still expose a cold-cache deployment problem. The wrapper does not compensate
+for that by default: target setup is responsible for preparing the cache before
+the baseline starts. A legacy diagnostic prewarm remains available explicitly,
+but must not be used to hide a setup or manifest gap:
 
 ```bash
-YURA_PREWARM_ASSETS=0 scripts/run-mall.sh admin "$STATUS"
+YURA_PREWARM_ASSETS=1 scripts/run-mall.sh admin "$STATUS"
 ```
 
 If the login API succeeds but the hash router is still on `#/login`, the login module also checks for token-like browser storage and leaves the login route via the generic SPA root hash `#/`.

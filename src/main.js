@@ -4,6 +4,7 @@ const puppeteer = require('puppeteer');
 
 const MainModule = require('./modules/main-module'),
      PageWrapper = require('./common-utils/page-wrapper'),
+     TokenUsageRecorder = require('./debug/token-usage-recorder'),
      { program } = require('commander');
 
 
@@ -36,11 +37,15 @@ const MainModule = require('./modules/main-module'),
         .option('-e, --eval <jsfile>', 'evaluate the crawler\'s performance using custom JS tests')
         .parse();
 
+    TokenUsageRecorder.initialize();
+    TokenUsageRecorder.registerProcessHooks();
+
     // Setup timeout after which the crawler is terminated
     if (program.opts().timeout !== undefined) {
         console.log('Setting timeout to', program.opts().timeout, 'minutes.')
         setTimeout(() => {
             console.log('[' + new Date().toISOString() + ']', 'Scanning timeout was reached! The process is stopped...');
+            TokenUsageRecorder.setExitReason('timeout');
             process.exit(0);
         }, 1000 * 60 * program.opts().timeout);
     }
@@ -85,5 +90,6 @@ const MainModule = require('./modules/main-module'),
 
     // Start crawling
     await mainModule.crawl();
+    TokenUsageRecorder.setExitReason('completed');
     process.exit();
 })();

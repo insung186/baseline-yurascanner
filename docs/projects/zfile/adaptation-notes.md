@@ -27,7 +27,8 @@ A Puppeteer probe confirmed that `admin / zfile123` reaches
 - expose `public`, `share`, and `admin` roles
 - use isolated output directories under `output/runs/`
 - keep smoke knobs explicit (`YURA_MANUAL`, `YURA_SKIP_ATTACK`, short timeouts)
-- prewarm only the SPA entry JS/CSS assets through JSProxyInstrumenter
+- leaves SPA entry JS/CSS prewarm disabled by default; explicit prewarm is
+  retained only as a legacy diagnostic
 
 A direct no-wrapper admin smoke opened the instrumented login assets but did not
 complete inside an intentionally tiny 2 minute total timeout. That was treated
@@ -37,9 +38,9 @@ entry-asset prewarm and a 4 minute total timeout.
 ## Prewarm Adjustment
 
 The first wrapper draft prewarmed every ZFile JS/CSS chunk. ZFile 4.5.0 ships
-hundreds of chunks, so that run was aborted before YuraScanner started. The
-wrapper now defaults to `YURA_PREWARM_ENTRY_ONLY=1`, which prewarms only the
-assets referenced by `index.html` and keeps smoke validation cheap.
+hundreds of chunks, so that run was aborted before YuraScanner started. Asset
+prewarm is now disabled by default. If explicitly enabled for diagnostics,
+`YURA_PREWARM_ENTRY_ONLY=1` limits it to assets referenced by `index.html`.
 
 ## Smoke Result
 

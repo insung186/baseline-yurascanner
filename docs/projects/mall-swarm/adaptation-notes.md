@@ -57,8 +57,9 @@ See `smoke-test-2026-06-11.md` for commands and evidence.
 
 ## Remaining risks
 
-- Admin prewarm currently enumerates 180 built JS/CSS files. It is useful on a
-  cold cache but should be disabled if the cache is already warm.
+- Optional admin prewarm enumerates 180 built JS/CSS files. It is disabled by
+  default and retained only for legacy diagnostics; it must not compensate for
+  target setup or manifest gaps.
 - The app's first instrumented load is slower than admin.
 - The target runtime had non-blocking Logstash restart churn and transient
   Nacos gRPC warnings during smoke.

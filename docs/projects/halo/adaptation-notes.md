@@ -2,32 +2,44 @@
 
 ## Result
 
-Halo works with the current YuraScanner core on branch `mogu-mall-mindskip` at commit `fa204e7`. No shared `src/` files were changed for this adaptation, and the authorized project-specific core experiment mode was not needed.
+Halo works with the current YuraScanner core on branch `yura/integration(dataease-halo-litemall-mall_swarm-newbee_mall)` at commit `22d729f`. No shared `src/` files were changed for this adaptation, and the authorized project-specific core experiment mode was not used.
 
-The no-wrapper probe used the instrumented setup URL, manual mode, a single benign task, `--no-attack`, and a very short crawl timeout. It reached the first-run setup page and wrote early artifacts without touching YuraScanner core code.
+The no-wrapper probe used the instrumented `admin_url`, the prepared `admin/admin` account, manual mode, one benign task, `--no-attack`, and a short crawl timeout. It started YuraScanner, opened Chrome, entered the early scan flow, wrote artifacts, and exited without a fatal error.
 
-## Project-specific wrapper
+After the wrapper was added, the same smoke-safe path passed through `scripts/run-halo.sh admin` with output isolated under `output/runs/halo-yura_smoke_20260702-admin-smoke-20260702T063743Z-3881045/`.
 
-`scripts/run-halo.sh` is the Halo-specific runner. It reads the current deployment's `status.json`, supports `setup`, `admin`, `login`, and `site` surfaces, creates an isolated output directory for every run, and only passes login credentials when both `YURA_USERNAME` and `YURA_PASSWORD` are provided.
+## Project-specific Wrapper
+
+`scripts/run-halo.sh` is a convenience runner for repeatability. It reads the current deployment's `status.json`, supports `setup`, `admin`, `login`, and `site` surfaces, creates an isolated output directory for every run, and exposes smoke-safe knobs such as `YURA_SKIP_ATTACK`, `YURA_MANUAL`, `YURA_SMOKE_TASK`, `YURA_TIMEOUT_MINUTES`, and `YURA_CRAWL_TIMEOUT_MINUTES`.
+
+The wrapper defaults `admin` and `login` to the prepared `admin/admin` account created by the current Halo `setup.sh`. Set `YURA_USERNAME` and `YURA_PASSWORD` to override those values, or set `YURA_NO_LOGIN=1` to suppress credential passing for a surface.
 
 The wrapper does not modify Halo code, Halo deployment files, or YuraScanner shared core files.
 
-## Login and setup handling
+## Target Runtime Handling
 
-Fresh Halo deployments do not contain default users. The smoke-safe entry is therefore `setup`, which proves that YuraScanner and Chrome can reach the instrumented first-run page.
+`fcrawler_repos/AGENTS.md` requires baseline runs to invoke `setup.sh <run_id>` for a fresh Docker environment and to use `status.json.url` or another instrumented URL field. For this adaptation, Halo was started from `/home/lzn/fcrawler`, which wrote:
 
-`admin` and `login` are supported for later runs after first-run initialization. Credentials must come from the caller's environment, not from tracked files.
+```text
+/home/lzn/fcrawler/.runtime/halo/yura_smoke_20260702/status.json
+```
 
-## Runtime note
+The first setup attempt failed before app startup because Docker Hub timed out while resolving `node:20-alpine`. A separate `docker pull node:20-alpine` succeeded, and rerunning the same setup command completed without editing target deployment files.
 
-The first `./setup.sh yura_smoke_20260531` invocation exited early because MySQL briefly failed health checks while the host AIO counter was close to `/proc/sys/fs/aio-max-nr`. The MySQL container later became healthy; the same compose project was continued manually with the original environment variables, and `status.json` was reconstructed from compose ports and container IDs. No deployment files were edited.
+## Login Handling
 
-If this repeats during formal preparation, use the deployment workflow to decide whether Halo's MySQL service should disable native AIO or whether host AIO capacity should be adjusted.
+The current Halo setup initializes the site through `/system/setup` and creates the prepared administrator. A no-LLM Puppeteer check confirmed that the instrumented `/login` page accepts `admin/admin` and reaches `/uc/profile` with title `我的 - FCrawler Halo`.
 
-## Smoke scope
+The direct Yura smoke used `admin_url` and let YuraScanner's existing generic login module handle the login path. No Halo-specific login core change was needed.
 
-The smoke validation intentionally stopped after proving startup, browser navigation to the setup page, and early artifact creation. It did not initialize Halo, log in, run a full crawl, launch the XSS attack phase, analyze coverage, compare performance, or evaluate task quality.
+## Smoke Scope
 
-## Remaining follow-up
+The smoke validation intentionally stopped after proving target startup, URL resolution, browser login readiness, early YuraScanner flow, isolated artifacts, and attack-phase suppression. It did not run a full crawl, launch an XSS attack, analyze coverage, compare performance, or evaluate task quality.
 
-Later formal experiments should decide whether to prepare a deterministic initialized Halo account and seed public content before running the `admin`, `login`, or `site` surfaces.
+## Remaining Follow-up
+
+Later formal experiments should use a new `setup.sh` run id, decide whether the public site needs seed content, and choose whether the attack phase remains disabled for baseline-only crawler comparisons.
+
+## 2026-07-02 Admin Compatibility Follow-up
+
+The Halo admin console becomes blank when BlackWidow's `addeventlistener_wrapper.js` is injected. A short-term compatibility switch, `YURA_SKIP_BLACKWIDOW_EVENT_WRAPPER=1`, was added to YuraScanner and is enabled by default for `scripts/run-halo.sh admin`. This avoids the event-listener wrapper while keeping the instrumented JS proxy entry for frontend coverage.

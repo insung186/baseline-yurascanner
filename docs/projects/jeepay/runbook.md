@@ -86,5 +86,7 @@ Jeepay coverage remains under the target runtime:
 ## Caveats
 
 - Captcha validation is disabled by the Jeepay FCrawler deployment by default, but the login page still renders the captcha field.
-- The first instrumented manager or merchant bundle can be slow while `JSProxyInstrumenter` builds its cache. The wrapper prewarms JS/CSS assets through the proxy by default.
+- Baseline-side JS/CSS prewarm is disabled by default. If a cold-cache problem
+  must be diagnosed, enable it explicitly with `YURA_PREWARM_ASSETS=1`; do not
+  use it as a substitute for target setup or manifest coverage.
 - Avoid destructive actions such as deleting merchants, users, apps, payment interfaces, logs, or submitting real-looking refunds/transfers.

@@ -5,6 +5,7 @@ const commandLinePrompt = require('async-prompt'),
                    path = require('path'),
                      fs = require('fs');
 const util = require('../common-utils/util');
+const TokenUsageRecorder = require('../debug/token-usage-recorder');
 const { isWithinTokenLimit } = require('gpt-tokenizer/model/gpt-3.5-turbo');
 const OpenAI = require("openai");
 const { program } = require('commander');
@@ -18,6 +19,7 @@ const replyColor = chalk.bold.greenBright;
 
 class LLMBridge {
     constructor(id, template) {
+        this.id = id;
         this.template = template;
         this.chatHistory = [];
 
@@ -124,7 +126,15 @@ class LLMBridge {
         }
 
         // In case of failure, the request is repeated up to maxApiRetries times
-        for (let attempt = 0; attempt < config.maxApiRetries + 1; attempt++) {
+        let maxAttempts = config.maxApiRetries + 1;
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            let tokenUsageCall = TokenUsageRecorder.startApiCall({
+                bridgeId: this.id,
+                requestModel: requestBody.model,
+                messages,
+                attempt: attempt + 1,
+                maxAttempts
+            });
             try {
                 completion = await Promise.race([
                     this.openai.chat.completions.create(requestBody),
@@ -134,13 +144,22 @@ class LLMBridge {
                         }, config.apiTimeout);
                     })
                 ]);
+                TokenUsageRecorder.finishApiCall(tokenUsageCall, {
+                    response: completion,
+                    endTime: new Date()
+                });
                 break;
             } catch (e) {
+                TokenUsageRecorder.finishApiCall(tokenUsageCall, {
+                    error: e,
+                    endTime: new Date()
+                });
                 console.log(errorColor(`[!] API error during attempt ${attempt + 1} (${e}).`));
 
                 // Abort if all retries failed
                 if (attempt === config.maxApiRetries) {
                     console.log(errorColor('[!] Maximum number of retries reached. Exiting...'));
+                    TokenUsageRecorder.setExitReason('llm_api_retries_exhausted');
                     process.exit(1);
                 }
 

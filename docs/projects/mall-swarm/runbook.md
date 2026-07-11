@@ -45,15 +45,15 @@ The wrapper reads the role URL and run ID from `status.json`, applies the
 documented credentials, creates an isolated output directory, and passes
 smoke/formal settings through environment variables.
 
-Admin asset prewarm is enabled by default because a fresh
-`JSProxyInstrumenter` cache can make the first login slow:
+Asset prewarm is disabled by default for both roles. Target setup is responsible
+for preparing the `JSProxyInstrumenter` cache. For legacy diagnostics only, it
+can be enabled explicitly:
 
 ```bash
-YURA_PREWARM_ASSETS=0 scripts/run-mall-swarm.sh admin "$STATUS"
+YURA_PREWARM_ASSETS=1 scripts/run-mall-swarm.sh admin "$STATUS"
 ```
 
-App prewarm is disabled by default. Enable it only when cold instrumentation is
-a problem:
+The same explicit diagnostic switch is available for app:
 
 ```bash
 YURA_PREWARM_ASSETS=1 scripts/run-mall-swarm.sh app "$STATUS"

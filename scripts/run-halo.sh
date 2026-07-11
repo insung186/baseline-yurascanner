@@ -38,36 +38,36 @@ PREWARM_ASSETS="${YURA_PREWARM_ASSETS:-0}"
 PREWARM_CONCURRENCY="${YURA_PREWARM_CONCURRENCY:-4}"
 PREWARM_CURL_TIMEOUT="${YURA_PREWARM_CURL_TIMEOUT:-120}"
 PHASE="${YURA_PHASE:-smoke}"
-USERNAME="${YURA_USERNAME:-}"
-PASSWORD="${YURA_PASSWORD:-}"
 DIST_DIR="$WORKSPACE_DIR/fcrawler_repos/halo/codebase/halo/ui/build/dist"
 
-if [[ "${MODEL,,}" == *minimax* ]]; then
-  export YURA_REASONING_SPLIT="${YURA_REASONING_SPLIT:-true}"
-else
-  export YURA_REASONING_SPLIT="${YURA_REASONING_SPLIT:-false}"
-fi
+DEFAULT_USERNAME=""
+DEFAULT_PASSWORD=""
 
 case "$ROLE" in
   setup)
     URL_FIELDS=("setup_url" "app_url" "url")
     DEFAULT_START_PATH=""
-    DEFAULT_SMOKE_TASK="Verify that the Halo first-run setup page is reachable and then stop."
+    DEFAULT_SMOKE_TASK="Verify that the Halo setup entry is reachable and then stop."
     ;;
   admin)
-    URL_FIELDS=("admin_url")
+    URL_FIELDS=("admin_url" "app_url" "url")
     DEFAULT_START_PATH=""
-    DEFAULT_SMOKE_TASK="Verify that the Halo admin console entry is reachable and then stop."
+    DEFAULT_USERNAME="admin"
+    DEFAULT_PASSWORD="admin"
+    export YURA_SKIP_BLACKWIDOW_EVENT_WRAPPER="${YURA_SKIP_BLACKWIDOW_EVENT_WRAPPER:-1}"
+    DEFAULT_SMOKE_TASK="Open the Halo admin console dashboard and then stop."
     ;;
   login)
-    URL_FIELDS=("login_url")
+    URL_FIELDS=("login_url" "admin_url" "url")
     DEFAULT_START_PATH=""
-    DEFAULT_SMOKE_TASK="Verify that the Halo login page is reachable and then stop."
+    DEFAULT_USERNAME="admin"
+    DEFAULT_PASSWORD="admin"
+    DEFAULT_SMOKE_TASK="Log in to Halo with the prepared administrator and then stop."
     ;;
   site)
     URL_FIELDS=("app_url" "url")
     DEFAULT_START_PATH="/"
-    DEFAULT_SMOKE_TASK="Verify that the Halo public site entry is reachable and then stop."
+    DEFAULT_SMOKE_TASK="Open the Halo public site entry and then stop."
     ;;
   *)
     usage
@@ -75,6 +75,12 @@ case "$ROLE" in
 esac
 
 START_PATH="${YURA_START_PATH:-$DEFAULT_START_PATH}"
+USERNAME="${YURA_USERNAME:-$DEFAULT_USERNAME}"
+PASSWORD="${YURA_PASSWORD:-$DEFAULT_PASSWORD}"
+if [ "${YURA_NO_LOGIN:-0}" = "1" ]; then
+  USERNAME=""
+  PASSWORD=""
+fi
 
 if [ ! -x "$NODE_HOME/bin/node" ]; then
   echo "missing Node 18 runtime: $NODE_HOME/bin/node" >&2
@@ -92,7 +98,7 @@ if [ ! -f "$STATUS_JSON" ]; then
 fi
 
 if { [ -n "$USERNAME" ] && [ -z "$PASSWORD" ]; } || { [ -z "$USERNAME" ] && [ -n "$PASSWORD" ]; }; then
-  echo "set both YURA_USERNAME and YURA_PASSWORD, or neither, for Halo" >&2
+  echo "set both YURA_USERNAME and YURA_PASSWORD, or set YURA_NO_LOGIN=1" >&2
   exit 1
 fi
 
@@ -104,6 +110,12 @@ fi
 export PATH="$NODE_HOME/bin:$PATH"
 export PUPPETEER_EXECUTABLE_PATH="$CHROME_BIN"
 export OPENAI_API_KEY="${OPENAI_API_KEY:-${YURA_API_KEY:-${MINIMAX_API_KEY:-}}}"
+
+if [[ "${MODEL,,}" == *minimax* ]]; then
+  export YURA_REASONING_SPLIT="${YURA_REASONING_SPLIT:-true}"
+else
+  export YURA_REASONING_SPLIT="${YURA_REASONING_SPLIT:-false}"
+fi
 
 RUN_ID="$(node -e "const fs=require('fs'); const path=require('path'); const statusPath=process.argv[1]; let value=path.basename(path.dirname(statusPath)); try { const status=JSON.parse(fs.readFileSync(statusPath, 'utf8')); value=status.run_id || status.requested_run_id || value; } catch (_) {} value=String(value || 'run').toLowerCase().replace(/[^a-z0-9_.-]+/g, '_'); console.log(value || 'run');" "$STATUS_JSON")"
 PHASE="$(printf '%s' "$PHASE" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_.-]/_/g')"

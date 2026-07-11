@@ -62,7 +62,7 @@ case "$ROLE" in
     USERNAME="${YURA_USERNAME:-admin}"
     PASSWORD="${YURA_PASSWORD:-macro123}"
     DIST_DIR="$WORKSPACE_DIR/fcrawler_repos/mall-swarm/codebase/mall-admin-web/dist"
-    PREWARM_ASSETS="${YURA_PREWARM_ASSETS:-1}"
+    PREWARM_ASSETS="${YURA_PREWARM_ASSETS:-0}"
     SMOKE_TASK_TEXT="${YURA_TASK:-Open the admin dashboard and stop.}"
     ;;
   *)

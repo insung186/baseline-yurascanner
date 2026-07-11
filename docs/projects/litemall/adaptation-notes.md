@@ -21,7 +21,8 @@ The admin console was selected for smoke validation because it has a determinist
 - creates an isolated output directory for every invocation
 - supports one-task manual smoke mode with `YURA_SMOKE_TASK=1`
 - supports `YURA_TASK` and `YURA_TASKFILE`
-- prewarms role-specific `dist/static` JavaScript and CSS assets through `JSProxyInstrumenter` by default
+- leaves role-specific `dist/static` prewarm disabled by default; explicit
+  prewarm is retained only as a legacy diagnostic
 - keeps screenshots, crawl timeout, total timeout, output root, output dir, and attack skipping configurable through environment variables
 
 The wrapper does not modify litemall source code, litemall deployment files, or shared YuraScanner `src/`.
