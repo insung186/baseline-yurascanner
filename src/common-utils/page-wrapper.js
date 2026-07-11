@@ -114,10 +114,34 @@ class PageWrapper {
             console.log(errorColor('[!] Got error when checking clicked element for target="_blank":', error));
         }
 
+        let clickOptions = {};
+        try {
+            // 收集器会保留候选元素的交互事件类型。普通 click/mouse/pointer 使用左键，
+            // 仅注册 dblclick/contextmenu/auxclick 时分别映射为双击、右键和中键。
+            let interactionMetadata = await element.evaluate((el) => {
+                if (typeof window.__yuraGetInteractionMetadata !== 'function') {
+                    return { eventTypes: [] };
+                }
+                return window.__yuraGetInteractionMetadata(el);
+            });
+            let eventTypes = interactionMetadata.eventTypes || [];
+            let hasOrdinaryClickEvent = ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup']
+                .some((type) => eventTypes.includes(type));
+            if (!hasOrdinaryClickEvent && eventTypes.includes('dblclick')) {
+                clickOptions.clickCount = 2;
+            } else if (!hasOrdinaryClickEvent && eventTypes.includes('contextmenu')) {
+                clickOptions.button = 'right';
+            } else if (!hasOrdinaryClickEvent && eventTypes.includes('auxclick')) {
+                clickOptions.button = 'middle';
+            }
+        } catch (error) {
+            console.log(errorColor('[!] Could not inspect interaction metadata:', error));
+        }
+
         // Now actually click the element
         try {
             await Promise.all([
-                element.click(),
+                element.click(clickOptions),
                 this.page.waitForNavigation({ timeout: 5000 })
             ]);
             if (program.opts().orangehrmFix) {
@@ -127,7 +151,26 @@ class PageWrapper {
         } catch (error) {
             if (error.name !== 'TimeoutError') {
                 console.log(errorColor('[!] An error occurred while clicking the element:\n' + error));
-                return false;
+                // Some framework click targets are rendered through children or
+                // pseudo-elements and have no Puppeteer-clickable box. They can
+                // still implement a valid HTMLElement click action.
+                // 部分 Vue 图标只通过子节点或伪元素绘制，Puppeteer 找不到可点击盒，
+                // 但 HTMLElement.click() 仍能按浏览器语义触发其 click handler。
+                try {
+                    await Promise.all([
+                        element.evaluate((el) => el.click()),
+                        this.page.waitForNavigation({ timeout: 5000 })
+                    ]);
+                    console.log(infoColor('[INFO] Used DOM click fallback for the selected action.'));
+                    return true;
+                } catch (fallbackError) {
+                    if (fallbackError.name === 'TimeoutError') {
+                        console.log(infoColor('[INFO] Used DOM click fallback for the selected action.'));
+                        return true;
+                    }
+                    console.log(errorColor('[!] DOM click fallback failed:\n' + fallbackError));
+                    return false;
+                }
             } else {
                 return true;
             }
@@ -145,15 +188,21 @@ class PageWrapper {
 
     async getUniqueClickables() {
         let clickablesHandle = await this.page.evaluateHandle(() => {
-            // We fetch the "basic" clickables using CSS selectors
-            let selectorClickables = [...document.querySelectorAll('a, button, input[type="submit"], input[type="button"], [onclick]')];
+            // 新收集器在每次调用时从当前 DOM 重建候选，天然覆盖页面加载后的
+            // 动态创建/绑定；若预加载失败则退回旧 added_events 兼容路径。
+            if (typeof window.__yuraCollectActionCandidates === 'function') {
+                return window.__yuraCollectActionCandidates();
+            }
 
-            // Elements with click listeners are fetched using the Black Widow scripts (stored in "added_events")
-            let listenerClickables = added_events
-                .filter((e) => e.event === 'click')
-                .map((e) => e.element);
-
-            // Merge the two lists while also removing duplicates
+            // Compatibility fallback for runs where the preload script failed.
+            let selectorClickables = [...document.querySelectorAll(
+                'a, button, input[type="submit"], input[type="button"], input[type="image"], summary, [onclick], [role="button"], [role="link"]'
+            )];
+            let listenerClickables = typeof added_events === 'undefined'
+                ? []
+                : added_events
+                    .filter((e) => e.event === 'click' && e.element && e.element.isConnected)
+                    .map((e) => e.element);
             return [...new Set(selectorClickables.concat(listenerClickables))];
         });
 
@@ -165,13 +214,37 @@ class PageWrapper {
             clickables.push(clickable);
         }
 
-        return this.#filterClickables(clickables);
+        let filteredClickables = await this.#filterClickables(clickables);
+        await clickablesHandle.dispose();
+
+        if (process.env.YURA_ACTION_DISCOVERY_LOG === '1') {
+            // 日志只在显式开启时输出，避免正式扫描每一步产生大量运行产物。
+            let stats = await this.getActionDiscoveryStats();
+            console.log(infoColor(
+                `[ACTION-DISCOVERY] ${JSON.stringify({...stats, filtered: filteredClickables.length})}`
+            ));
+        }
+
+        return filteredClickables;
+    }
+
+    async getActionDiscoveryStats() {
+        return await this.page.evaluate(() => {
+            if (typeof window.__yuraGetActionDiscoveryStats !== 'function') {
+                return { available: false };
+            }
+            return { available: true, ...window.__yuraGetActionDiscoveryStats() };
+        });
     }
 
 
     async #filterClickables(clickables) {
         // (1) Remove elements which point to URLs with a different host
         // (2) Filter out elements which are currently obscured by other elements or invisible
+        let originalScrollPosition = await this.page.evaluate(() => ({
+            x: window.scrollX,
+            y: window.scrollY
+        }));
         let pointsToOtherHostMapping = [];
         let obscuredMapping = [];
 
@@ -206,6 +279,15 @@ class PageWrapper {
                 return index === firstIndex || index === secondIndex;
             }
         });
+
+        // Visibility checks scroll every candidate into view. Leaving the page
+        // at the final candidate can hide sticky headers and invalidate action
+        // handles that were visible earlier in this same snapshot.
+        // 可见性检测会逐个 scrollIntoView；恢复原位置可防止 Mogu 固定页头因滚动
+        // 自动收起，避免出现“sensor 能发现、actuator 执行时已不可见”的竞态。
+        await this.page.evaluate((position) => {
+            window.scrollTo(position.x, position.y);
+        }, originalScrollPosition);
 
         return filteredMapping.map(x => x[1]);
     }
