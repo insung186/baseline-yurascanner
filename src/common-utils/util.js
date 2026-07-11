@@ -27,7 +27,30 @@ async function elementToText(element) {
         const isString = (value) => typeof value == 'string' || value instanceof String;
 
         // Find the first string in the array that is not empty or undefined
-        let text = [el.ariaLabel, el.title, el.innerText, el.value].find(x => x && isString(x)) || '';
+        // 图标型 action 常没有 innerText，例如 Mogu 的 search_ico。优先保留原有
+        // aria/title/text/value 语义，再依次回退到可读属性、id 和少量 class 名。
+        // class 仅取前三项并过滤纯状态词，避免把样式细节大量送入 LLM。
+        let semanticClass = '';
+        if (isString(el.className)) {
+            semanticClass = el.className
+                .split(/\s+/)
+                .filter(x => x && !/^(active|disabled|selected|open|show|visible)$/i.test(x))
+                .slice(0, 3)
+                .join(' ')
+                .replace(/[-_]+/g, ' ');
+        }
+        let text = [
+            el.ariaLabel,
+            el.title,
+            el.innerText,
+            el.value,
+            el.alt,
+            el.placeholder,
+            el.getAttribute && el.getAttribute('data-label'),
+            el.name,
+            el.id,
+            semanticClass
+        ].find(x => x && isString(x)) || '';
         return text.replace('\n', ' ').replace(/\s+/g, ' ').trim();
     });
 }
