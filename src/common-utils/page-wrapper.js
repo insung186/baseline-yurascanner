@@ -99,12 +99,69 @@ class PageWrapper {
         await element.type(text);
     }
     async clickElementNoNavigation(element) {
+        if (element === undefined || element === null) {
+            console.log(errorColor('[!] Cannot click an element that could not be located.'));
+            return false;
+        }
         await this.recordClickNoNavigation(element);
         await element.click();
+        return true;
     }
 
     async clickElement(element) {
+        // 定位失败时立即返回，避免后续 element.evaluate 使整个扫描崩溃。
+        if (element === undefined || element === null) {
+            console.log(errorColor('[!] Cannot click an element that could not be located.'));
+            return false;
+        }
         await this.recordClick(element);
+        // A number of CSR applications render router links as nested anchors.
+        // Puppeteer's coordinate click can then hit the inner javascript:void(0)
+        // anchor instead of the outer router link. Keep enough context to detect
+        // that silent no-op and retry the selected element directly.
+        let clickContext = await element.evaluate((el) => {
+            let currentUrl = window.location.href;
+            let routeTarget = '';
+            if (el.tagName === 'A' && el.href) {
+                try {
+                    let targetUrl = new URL(el.href, currentUrl);
+                    let parsedCurrentUrl = new URL(currentUrl);
+                    if (targetUrl.origin === parsedCurrentUrl.origin &&
+                        targetUrl.protocol !== 'javascript:' &&
+                        targetUrl.href !== parsedCurrentUrl.href) {
+                        routeTarget = targetUrl.href;
+                    }
+                } catch (_) {}
+            }
+            return { currentUrl, routeTarget };
+        });
+
+        let retryRouteWithDomClick = async () => {
+            if (!clickContext.routeTarget || this.page.url() !== clickContext.currentUrl) {
+                return true;
+            }
+            try {
+                await element.evaluate((el) => el.click());
+                await this.page.waitForFunction(
+                    (previousUrl) => window.location.href !== previousUrl,
+                    { timeout: 3000 },
+                    clickContext.currentUrl
+                );
+                console.log(infoColor('[INFO] Retried SPA route with DOM click.'));
+                return true;
+            } catch (retryError) {
+                if (retryError.name === 'TimeoutError' && this.page.url() === clickContext.currentUrl) {
+                    console.log(errorColor('[!] Click did not change the target route.'));
+                    return false;
+                }
+                if (this.page.url() !== clickContext.currentUrl) {
+                    return true;
+                }
+                console.log(errorColor('[!] SPA route click retry failed:\n' + retryError));
+                return false;
+            }
+        };
+
         // Rewrite anchor tags that are supposed to be opened in a new tab
         try {
             let rewroteTarget = await element.evaluate((el) => {
@@ -144,6 +201,57 @@ class PageWrapper {
             console.log(errorColor('[!] Could not inspect interaction metadata:', error));
         }
 
+        // 坐标点击可能被动态布局或遮挡层截获。用一次性探针确认 click
+        // 是否真正到达所选元素，仅在未到达时才使用 DOM click 补偿。
+        const canProbeOrdinaryClick = clickOptions.button === undefined;
+        try {
+            if (canProbeOrdinaryClick) await element.evaluate((el) => {
+                const previousProbe = el.__yuraClickProbe;
+                if (previousProbe && previousProbe.listener) {
+                    el.removeEventListener('click', previousProbe.listener, true);
+                }
+                const probe = { seen: false, listener: null };
+                probe.listener = () => {
+                    probe.seen = true;
+                };
+                el.__yuraClickProbe = probe;
+                el.addEventListener('click', probe.listener, { capture: true, once: true });
+            });
+        } catch (_) {}
+
+        let consumeClickProbe = async () => {
+            try {
+                return await element.evaluate((el) => {
+                    const probe = el.__yuraClickProbe;
+                    if (!probe) {
+                        return false;
+                    }
+                    el.removeEventListener('click', probe.listener, true);
+                    delete el.__yuraClickProbe;
+                    return probe.seen;
+                });
+            } catch (_) {
+                return false;
+            }
+        };
+
+        let retryMissedClickWithDomClick = async () => {
+            if (!canProbeOrdinaryClick) {
+                return null;
+            }
+            if (await consumeClickProbe()) {
+                return null;
+            }
+            try {
+                await element.evaluate((el) => el.click());
+                console.log(infoColor('[INFO] Coordinate click missed the selected action; used DOM click fallback.'));
+                return true;
+            } catch (fallbackError) {
+                console.log(errorColor('[!] DOM click fallback failed:\n' + fallbackError));
+                return false;
+            }
+        };
+
         // Now actually click the element
         try {
             await Promise.all([
@@ -153,6 +261,7 @@ class PageWrapper {
             if (program.opts().orangehrmFix) {
                 await this.page.waitForSelector('[class="oxd-layout"]', {timeout: 2000});
             }
+            await consumeClickProbe();
             return true;
         } catch (error) {
             if (error.name !== 'TimeoutError') {
@@ -167,18 +276,33 @@ class PageWrapper {
                         element.evaluate((el) => el.click()),
                         this.page.waitForNavigation({ timeout: 5000 })
                     ]);
+                    await consumeClickProbe();
                     console.log(infoColor('[INFO] Used DOM click fallback for the selected action.'));
                     return true;
                 } catch (fallbackError) {
                     if (fallbackError.name === 'TimeoutError') {
+                        await consumeClickProbe();
+                        if (clickContext.routeTarget && this.page.url() === clickContext.currentUrl) {
+                            console.log(errorColor('[!] DOM click did not change the target route.'));
+                            return false;
+                        }
                         console.log(infoColor('[INFO] Used DOM click fallback for the selected action.'));
                         return true;
                     }
+                    await consumeClickProbe();
                     console.log(errorColor('[!] DOM click fallback failed:\n' + fallbackError));
                     return false;
                 }
             } else {
-                return true;
+                if (!clickContext.routeTarget && this.page.url() === clickContext.currentUrl) {
+                    let fallbackResult = await retryMissedClickWithDomClick();
+                    if (fallbackResult !== null) {
+                        return fallbackResult;
+                    }
+                } else {
+                    await consumeClickProbe();
+                }
+                return await retryRouteWithDomClick();
             }
         }
     }
@@ -272,7 +396,50 @@ class PageWrapper {
             })
         );
 
-        let filteredMapping = innerTextMapping.filter((item, index) => {
+        // Vue router-link can produce an outer route anchor containing an inner
+        // javascript:void(0) anchor. They have the same label but are not
+        // interchangeable: exposing both lets the LLM select the no-op child.
+        // Collapse only this narrow nested-anchor case and preserve unrelated
+        // same-label actions elsewhere on the page.
+        const nestedNoopAnchorIndexes = new Set();
+        for (let firstIndex = 0; firstIndex < innerTextMapping.length; firstIndex++) {
+            for (let secondIndex = firstIndex + 1; secondIndex < innerTextMapping.length; secondIndex++) {
+                if (innerTextMapping[firstIndex][0] === '' ||
+                    innerTextMapping[firstIndex][0] !== innerTextMapping[secondIndex][0]) {
+                    continue;
+                }
+
+                let indexToDrop = await this.page.evaluate((first, second) => {
+                    if (first.tagName !== 'A' || second.tagName !== 'A' ||
+                        !(first.contains(second) || second.contains(first))) {
+                        return -1;
+                    }
+
+                    const hasUsableHref = (element) => {
+                        const href = (element.getAttribute('href') || '').trim();
+                        return href !== '' && href !== '#' && !/^javascript:/i.test(href);
+                    };
+                    const firstHasUsableHref = hasUsableHref(first);
+                    const secondHasUsableHref = hasUsableHref(second);
+                    if (firstHasUsableHref === secondHasUsableHref) {
+                        return -1;
+                    }
+                    return firstHasUsableHref ? 1 : 0;
+                }, innerTextMapping[firstIndex][1], innerTextMapping[secondIndex][1]);
+
+                if (indexToDrop === 0) {
+                    nestedNoopAnchorIndexes.add(firstIndex);
+                } else if (indexToDrop === 1) {
+                    nestedNoopAnchorIndexes.add(secondIndex);
+                }
+            }
+        }
+
+        const deduplicatedInnerTextMapping = innerTextMapping.filter(
+            (item, index) => !nestedNoopAnchorIndexes.has(index)
+        );
+
+        let filteredMapping = deduplicatedInnerTextMapping.filter((item, index) => {
             const currInnerText = item[0]
 
             // Filter out elements with innerTexts that are empty or are too long
@@ -280,8 +447,8 @@ class PageWrapper {
                 return false
             } else {
                 // Only allow two elements with duplicate text each (e.g., a subcategory in a dashboard can have the same name as the main category)
-                const firstIndex = innerTextMapping.findIndex((el, idx) => el[0] === currInnerText);
-                const secondIndex = innerTextMapping.findIndex((el, idx) => el[0] === currInnerText && idx > firstIndex);
+                const firstIndex = deduplicatedInnerTextMapping.findIndex((el, idx) => el[0] === currInnerText);
+                const secondIndex = deduplicatedInnerTextMapping.findIndex((el, idx) => el[0] === currInnerText && idx > firstIndex);
                 return index === firstIndex || index === secondIndex;
             }
         });
@@ -623,18 +790,38 @@ class PageWrapper {
             console.log('executing', action, 'with', data);
             if (action === "click") {
                 let elements = await this.getElementsByXPath(data);
-                await this.clickElement(elements[0]);
+                if (elements[0] === undefined) {
+                    // 动态页面中的旧 XPath 可能暂时或永久失效；记录失败并跳过该 trace。
+                    console.log(errorColor(`[!] Could not replay click because the element was not found: ${data}`));
+                    return false;
+                }
+                if (!await this.clickElement(elements[0])) {
+                    console.log(errorColor(`[!] Could not replay click action: ${data}`));
+                    return false;
+                }
             } else if (action === "click_no_nav") {
                 let elements = await this.getElementsByXPath(data);
-                await this.clickElementNoNavigation(elements[0]);
+                if (elements[0] === undefined || !await this.clickElementNoNavigation(elements[0])) {
+                    console.log(errorColor(`[!] Could not replay click_no_nav action: ${data}`));
+                    return false;
+                }
             } else if (action === "type") {
                 let elements = await this.getElementsByXPath(data[0]);
+                if (elements[0] === undefined) {
+                    console.log(errorColor(`[!] Could not replay type action because the element was not found: ${data[0]}`));
+                    return false;
+                }
                 await this.typeElement(elements[0], data[1]);
             } else if (action === "submit_form") {
                 let elements = await this.getElementsByXPath(data);
+                if (elements[0] === undefined) {
+                    console.log(errorColor(`[!] Could not replay form action because the element was not found: ${data}`));
+                    return false;
+                }
                 await this.submitForm(elements[0]);
             }
         }
+        return true;
     }
 
     async recordClick(element) {

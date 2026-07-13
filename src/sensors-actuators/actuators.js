@@ -60,7 +60,12 @@ class Actuators {
                 this.tasksModule.getCurrentTask(),
                 `${this.tasksModule.getTaskCounter()}_${this.tasksModule.getTaskStepCounter()}.jpg`
             );
-            await this.pageWrapper.clickElement(selectedElem);
+            let clickSucceeded = await this.pageWrapper.clickElement(selectedElem);
+            if (!clickSucceeded) {
+                stepEntry += ' (FAILED! The click did not change the target route.)';
+                this.completedStepsHistory.push(stepEntry);
+                return false;
+            }
             this.completedStepsHistory.push(stepEntry);
             await this.evaluationModule.performEvaluationTests(
                 'CLICK',

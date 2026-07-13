@@ -72,13 +72,17 @@ class TasksModule {
                 continue;
             }
             this.pageWrapper.startTraceRecording();
-            await this.pageWrapper.clickElement(candidates[0]);
+            let clickSucceeded = await this.pageWrapper.clickElement(candidates[0]);
             this.pageWrapper.stopTraceRecording();
             await this.screenshotModule.takeStopScreenshot(
                 'exec',
                 `autotask_${clickableCounter}_b.jpg`,
             );
             console.log(`autotask ${clickableCounter} trace ${this.pageWrapper.saveTrace()}`)
+            if (!clickSucceeded) {
+                console.log(infoColor(`[INFO] Skipping task generation for ineffective action ${clickableCounter}.`));
+                continue;
+            }
             await this.requestNewTasksAndPush();
         }
     }

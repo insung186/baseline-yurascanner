@@ -47,12 +47,13 @@ class MainTemplate extends BaseTemplate {
             (5) the current task to achieve
             
         You can issue these commands:
-            CLICK X - click on a given element with id X. Only possible for <button> and <a> elements!
+            CLICK X - click on any interactive element shown with id X, regardless of its HTML tag.
             FILL & SUBMIT FORM X - automatically fills out and submits the form with id X. Only possible for <form> elements!
             STOP - issue this command if you think you cannot proceed further, e.g., if the task cannot be fulfilled because the required functionality is not present in the web app.
             
         The current browser content is provided in a simplified fashion in an HTML-like syntax.
-        Interactive clickable elements such as links and buttons are represented like this:
+        Interactive clickable elements are represented like this. Frameworks may use tags such as
+        <div>, <span>, <p>, <img>, or <li> as well as native links and buttons:
         
             <button id=0>Cancel</button>
             <a id=1>Sign in</a>
