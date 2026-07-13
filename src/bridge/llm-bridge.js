@@ -137,7 +137,7 @@ class LLMBridge {
             });
             try {
                 completion = await Promise.race([
-                    this.openai.chat.completions.create(requestBody),
+                    this._requestCompletion(requestBody),
                     new Promise((resolve, reject) => {
                         setTimeout(() => {
                             reject(new Error('API call timed out.'));
@@ -188,6 +188,71 @@ class LLMBridge {
 
         console.log(replyColor(reply) + '\n');
         return reply
+    }
+
+
+    async _requestCompletion(requestBody) {
+        if (!this.#shouldStream()) {
+            return await this.openai.chat.completions.create(requestBody);
+        }
+
+        let stream = await this.openai.chat.completions.create({
+            ...requestBody,
+            stream: true,
+            stream_options: {include_usage: true}
+        });
+        let completion = {
+            id: null,
+            created: null,
+            model: requestBody.model,
+            object: 'chat.completion',
+            choices: [{
+                index: 0,
+                finish_reason: null,
+                message: {role: 'assistant', content: ''}
+            }]
+        };
+        let receivedChoice = false;
+
+        for await (let chunk of stream) {
+            for (let field of ['id', 'created', 'model']) {
+                if (chunk[field] !== undefined && chunk[field] !== null) {
+                    completion[field] = chunk[field];
+                }
+            }
+            if (chunk.usage) {
+                completion.usage = chunk.usage;
+            }
+
+            let choice = chunk.choices && chunk.choices.find(candidate => candidate.index === 0);
+            if (!choice) {
+                continue;
+            }
+            receivedChoice = true;
+            if (choice.delta && typeof choice.delta.content === 'string') {
+                completion.choices[0].message.content += choice.delta.content;
+            }
+            if (choice.finish_reason !== undefined && choice.finish_reason !== null) {
+                completion.choices[0].finish_reason = choice.finish_reason;
+            }
+        }
+
+        if (!receivedChoice) {
+            throw new Error('Streaming API response did not contain a completion choice.');
+        }
+        return completion;
+    }
+
+
+    #shouldStream() {
+        let configured = (process.env.YURA_STREAM || '').toLowerCase();
+        if (configured === '0' || configured === 'false' || configured === 'off') {
+            return false;
+        }
+        if (configured === '1' || configured === 'true' || configured === 'on') {
+            return true;
+        }
+        return this.model.toLowerCase() === 'gpt-5.6-sol';
     }
 
 
